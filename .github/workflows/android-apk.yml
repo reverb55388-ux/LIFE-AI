@@ -66,49 +66,95 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          GS_PATH="app/google-services.json"
-          if [ ! -f "$GS_PATH" ]; then
-            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-              printf '%s' "$GOOGLE_SERVICES_JSON" > "$GS_PATH"
-              echo "Restored $GS_PATH from GOOGLE_SERVICES_JSON secret."
-            elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$GS_PATH"
-              echo "Restored $GS_PATH from GOOGLE_SERVICES_JSON_BASE64 secret."
-            else
-              echo "ERROR: $GS_PATH is missing from the repository and neither GOOGLE_SERVICES_JSON nor GOOGLE_SERVICES_JSON_BASE64 secret is configured."
-              exit 1
-            fi
-          fi
           python3 - <<'PY'
-          import json, sys
+          import base64, json, os, sys
+          from pathlib import Path
+
+          gs_path = Path("app/google-services.json")
           expected_pkg = "com.aistudio.lifeai.kxrqvn"
-          with open("app/google-services.json", "r", encoding="utf-8") as f:
-              data = json.load(f)
-          project_id = data.get("project_info", {}).get("project_id", "").strip()
+
+          if not gs_path.is_file():
+              raw_secret = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+              b64_secret = os.environ.get("GOOGLE_SERVICES_JSON_BASE64", "").strip()
+              if raw_secret:
+                  if raw_secret.startswith("{"):
+                      decoded_text = raw_secret
+                      source = "GOOGLE_SERVICES_JSON (raw JSON)"
+                  else:
+                      try:
+                          cleaned = "".join(raw_secret.split())
+                          decoded_text = base64.b64decode(cleaned, validate=True).decode("utf-8")
+                          source = "GOOGLE_SERVICES_JSON (Base64)"
+                      except Exception:
+                          sys.exit("ERROR: GOOGLE_SERVICES_JSON secret is neither valid JSON nor valid Base64.")
+              elif b64_secret:
+                  try:
+                      cleaned = "".join(b64_secret.split())
+                      decoded_text = base64.b64decode(cleaned, validate=True).decode("utf-8")
+                      source = "GOOGLE_SERVICES_JSON_BASE64"
+                  except Exception:
+                      sys.exit("ERROR: GOOGLE_SERVICES_JSON_BASE64 secret is not valid Base64.")
+              else:
+                  sys.exit(
+                      "ERROR: app/google-services.json is missing from the repository and neither "
+                      "GOOGLE_SERVICES_JSON (raw JSON or Base64) nor GOOGLE_SERVICES_JSON_BASE64 secret is set."
+                  )
+              gs_path.parent.mkdir(parents=True, exist_ok=True)
+              gs_path.write_text(decoded_text, encoding="utf-8")
+              os.chmod(gs_path, 0o600)
+              print(f"Configured app/google-services.json from {source}.")
+          else:
+              print("Using committed app/google-services.json from repository.")
+
+          try:
+              data = json.loads(gs_path.read_text(encoding="utf-8"))
+          except Exception:
+              sys.exit("ERROR: app/google-services.json is not valid JSON.")
+
+          project_id = str(data.get("project_info", {}).get("project_id", "")).strip()
           if not project_id:
-              sys.exit("ERROR: project_info.project_id is missing in app/google-services.json")
+              sys.exit("ERROR: project_info.project_id is missing in app/google-services.json.")
+
           matched = None
-          for c in data.get("client", []):
-              pkg = c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+          for client in data.get("client", []):
+              pkg = client.get("client_info", {}).get("android_client_info", {}).get("package_name")
               if pkg == expected_pkg:
-                  matched = c
+                  matched = client
                   break
           if not matched:
-              sys.exit(f"ERROR: No client entry matching package_name '{expected_pkg}' found in app/google-services.json")
+              sys.exit(f"ERROR: No Android client matching package_name '{expected_pkg}' found in app/google-services.json.")
+
           web_clients = [
               oc for oc in matched.get("oauth_client", [])
               if oc.get("client_type") == 3 and str(oc.get("client_id", "")).strip()
           ]
           if not web_clients:
               sys.exit("ERROR: No OAuth client with client_type == 3 found in app/google-services.json (required to generate default_web_client_id).")
+
           print(f"Firebase config verified: project_id={project_id}, package_name={expected_pkg}, web_oauth_clients={len(web_clients)}")
           PY
 
       - name: Clean Gradle Build
         run: ./gradlew clean --no-daemon
 
-      - name: Run Tests
-        run: ./gradlew test --no-daemon
+      - name: Process Google Services & Verify default_web_client_id
+        run: |
+          ./gradlew processDebugGoogleServices --no-daemon
+          python3 - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+          xml_path = Path("app/build/generated/res/processDebugGoogleServices/values/values.xml")
+          if not xml_path.is_file():
+              sys.exit("ERROR: Generated Google Services values.xml not found.")
+          root = ET.parse(xml_path).getroot()
+          names = {elem.attrib.get("name"): (elem.text or "").strip() for elem in root.findall("string")}
+          if not names.get("default_web_client_id"):
+              sys.exit("ERROR: default_web_client_id was not generated by processDebugGoogleServices.")
+          print(f"Verified generated resource default_web_client_id (present, length={len(names['default_web_client_id'])}).")
+          PY
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Run Android Lint
         run: ./gradlew lint --no-daemon
@@ -127,7 +173,12 @@ jobs:
           fi
           AAPT2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f 2>/dev/null | sort -r | head -n 1)"
           if [ -n "$AAPT2" ]; then
-            "$AAPT2" dump badging "$APK_PATH" | head -n 25
+            BADGING="$("$AAPT2" dump badging "$APK_PATH")"
+            echo "$BADGING" | head -n 25
+            echo "$BADGING" | grep -q "package: name='com.aistudio.lifeai.kxrqvn'" || {
+              echo "ERROR: APK package name does not match com.aistudio.lifeai.kxrqvn"
+              exit 1
+            }
           fi
           ls -lh "$APK_PATH"
 

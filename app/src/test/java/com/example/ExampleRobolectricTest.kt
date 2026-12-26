@@ -77,7 +77,7 @@ class ExampleRobolectricTest {
         )
         assertEquals(
             "103608159060-7h1m8ot4r5or80kfq6sviehktpnk3gkq.apps.googleusercontent.com",
-            com.example.data.resolveDefaultWebClientId(context)
+            context.getString(R.string.default_web_client_id)
         )
         assertEquals("gen-lang-client-0747091576", getRes("project_id"))
         assertEquals("103608159060", getRes("gcm_defaultSenderId"))
