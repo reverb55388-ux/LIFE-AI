@@ -1,0 +1,24 @@
+{
+  "name": "LIFE AI — Smart Personal Assistant",
+  "short_name": "LIFE AI",
+  "description": "Multilingual smart routine, task manager, calendar, reports, and voice assistant with offline-first support.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07142B",
+  "theme_color": "#1E78FF",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

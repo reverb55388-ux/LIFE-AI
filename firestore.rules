@@ -1,0 +1,165 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['PRAYER', 'WORK', 'HEALTH', 'STUDY', 'PERSONAL', 'FAMILY', 'FINANCE'];
+    }
+
+    function isValidReminderType(rt) {
+      return rt in ['NONE', 'NOTIFICATION', 'ALARM', 'CALL_STYLE'];
+    }
+
+    function isValidTask(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.category is string && isValidCategory(data.category) &&
+        data.priority is string && data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+        data.scheduledEpochMs is int && data.scheduledEpochMs >= 0 &&
+        (!('durationMinutes' in data) || (data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 1440)) &&
+        data.completed is bool &&
+        data.reminderType is string && isValidReminderType(data.reminderType) &&
+        data.repeatRule is string && data.repeatRule in ['NONE', 'DAILY', 'WEEKLY', 'WEEKDAYS'] &&
+        data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoutine(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.cadence is string && data.cadence in ['DAILY', 'WEEKLY'] &&
+        data.hour is int && data.hour >= 0 && data.hour <= 23 &&
+        data.minute is int && data.minute >= 0 && data.minute <= 59 &&
+        data.daysMask is int && data.daysMask >= 0 && data.daysMask <= 127 &&
+        data.category is string && isValidCategory(data.category) &&
+        data.active is bool &&
+        data.reminderType is string && isValidReminderType(data.reminderType) &&
+        data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.userId == userId &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+        data.languageCode is string && data.languageCode in ['bn', 'en', 'ar'] &&
+        data.themeMode is string && data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.voiceGender is string && data.voiceGender in ['FEMALE', 'MALE'] &&
+        data.voiceEnabled is bool &&
+        data.notificationsEnabled is bool &&
+        data.callRemindersEnabled is bool &&
+        data.syncEnabled is bool &&
+        data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow create: if isOwner(userId) && isValidId(taskId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'category', 'priority', 'scheduledEpochMs',
+          'completed', 'reminderType', 'repeatRule', 'clientUpdatedAtMs',
+          'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'description', 'category', 'priority',
+          'scheduledEpochMs', 'durationMinutes', 'completed', 'reminderType',
+          'repeatRule', 'clientUpdatedAtMs', 'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidTask(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(taskId) &&
+        isValidTask(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'priority', 'scheduledEpochMs',
+          'durationMinutes', 'completed', 'reminderType', 'repeatRule',
+          'clientUpdatedAtMs', 'deleted', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/routines/{routineId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(routineId);
+      allow create: if isOwner(userId) && isValidId(routineId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'cadence', 'hour', 'minute', 'daysMask',
+          'category', 'active', 'reminderType', 'clientUpdatedAtMs',
+          'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'cadence', 'hour', 'minute', 'daysMask',
+          'category', 'active', 'reminderType', 'clientUpdatedAtMs',
+          'deleted', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoutine(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(routineId) &&
+        isValidRoutine(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'cadence', 'hour', 'minute', 'daysMask', 'category',
+          'active', 'reminderType', 'clientUpdatedAtMs', 'deleted', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(routineId);
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(prefId);
+      allow create: if isOwner(userId) && isValidId(prefId) &&
+        incoming().keys().hasAll([
+          'userId', 'languageCode', 'themeMode', 'voiceGender',
+          'voiceEnabled', 'notificationsEnabled', 'callRemindersEnabled',
+          'syncEnabled', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'languageCode', 'themeMode', 'voiceGender',
+          'voiceEnabled', 'notificationsEnabled', 'callRemindersEnabled',
+          'syncEnabled', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidPreferences(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(prefId) &&
+        isValidPreferences(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'languageCode', 'themeMode', 'voiceGender',
+          'voiceEnabled', 'notificationsEnabled', 'callRemindersEnabled',
+          'syncEnabled', 'clientUpdatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+  }
+}

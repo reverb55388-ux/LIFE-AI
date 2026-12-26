@@ -1,0 +1,22 @@
+{
+  "name": "LIFE AI Cross-Platform Schema",
+  "version": "1.0.0",
+  "conflictResolution": "Last-Write-Wins (clientUpdatedAtMs) with soft-delete tombstones (deleted: true) and Firestore server timestamps (createdAt/updatedAt).",
+  "firebaseProjectId": "gen-lang-client-0747091576",
+  "firestoreDatabaseId": "ai-studio-android-lifeaicr-b7f1c75e-2bf8-44ac-9b12-e36c2369e77a",
+  "collections": {
+    "tasks": "/users/{userId}/tasks/{taskId}",
+    "routines": "/users/{userId}/routines/{routineId}",
+    "preferences": "/users/{userId}/preferences/settings"
+  },
+  "enums": {
+    "category": ["PRAYER", "WORK", "HEALTH", "STUDY", "PERSONAL", "FAMILY", "FINANCE"],
+    "priority": ["LOW", "MEDIUM", "HIGH", "URGENT"],
+    "reminderType": ["NONE", "NOTIFICATION", "ALARM", "CALL_STYLE"],
+    "repeatRule": ["NONE", "DAILY", "WEEKLY", "WEEKDAYS"],
+    "cadence": ["DAILY", "WEEKLY"],
+    "languageCode": ["bn", "en", "ar"],
+    "themeMode": ["SYSTEM", "LIGHT", "DARK"],
+    "voiceGender": ["FEMALE", "MALE"]
+  }
+}

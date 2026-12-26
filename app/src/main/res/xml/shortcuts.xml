@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="talk_to_aria"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_talk_aria">
+        <intent
+            android:action="com.aistudio.lifeai.ACTION_OPEN_ARIA"
+            android:targetPackage="com.aistudio.lifeai.kxrqvn"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_task"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_new_task">
+        <intent
+            android:action="com.aistudio.lifeai.ACTION_NEW_TASK"
+            android:targetPackage="com.aistudio.lifeai.kxrqvn"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="smart_plan"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher_round"
+        android:shortcutShortLabel="@string/shortcut_smart_plan">
+        <intent
+            android:action="com.aistudio.lifeai.ACTION_SMART_PLAN"
+            android:targetPackage="com.aistudio.lifeai.kxrqvn"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>

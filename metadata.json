@@ -1,0 +1,6 @@
+{
+  "name": "LIFE AI — ARIA",
+  "description": "Your Life, Organized by ARIA. Offline-first Android & Web smart personal assistant with call-style alarms, multilingual voice (Bengali, English, Arabic), routines, tasks, habits, focus mode, and optional cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

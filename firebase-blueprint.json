@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "Task": {
+      "title": "Task",
+      "description": "A user task or scheduled reminder synced across Android and Web.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "title": { "type": "string", "description": "Task title (1..160 chars)." },
+        "description": { "type": "string", "description": "Optional details (0..1000 chars)." },
+        "category": { "type": "string", "enum": ["PRAYER", "WORK", "HEALTH", "STUDY", "PERSONAL", "FAMILY", "FINANCE"] },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "scheduledEpochMs": { "type": "integer", "description": "Scheduled start timestamp in epoch milliseconds." },
+        "durationMinutes": { "type": "integer", "description": "Estimated task duration in minutes." },
+        "completed": { "type": "boolean", "description": "Whether the task is completed." },
+        "reminderType": { "type": "string", "enum": ["NONE", "NOTIFICATION", "ALARM", "CALL_STYLE"] },
+        "repeatRule": { "type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "WEEKDAYS"] },
+        "clientUpdatedAtMs": { "type": "integer", "description": "Client wall-clock timestamp used for LWW conflict resolution." },
+        "deleted": { "type": "boolean", "description": "Soft-delete tombstone for cross-device sync." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "category", "priority", "scheduledEpochMs", "completed", "reminderType", "repeatRule", "clientUpdatedAtMs", "deleted", "createdAt", "updatedAt"]
+    },
+    "Routine": {
+      "title": "Routine",
+      "description": "A daily or weekly recurring routine block.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "cadence": { "type": "string", "enum": ["DAILY", "WEEKLY"] },
+        "hour": { "type": "integer" },
+        "minute": { "type": "integer" },
+        "daysMask": { "type": "integer", "description": "Bitmask of days (Sun=1..Sat=64)." },
+        "category": { "type": "string", "enum": ["PRAYER", "WORK", "HEALTH", "STUDY", "PERSONAL", "FAMILY", "FINANCE"] },
+        "active": { "type": "boolean" },
+        "reminderType": { "type": "string", "enum": ["NONE", "NOTIFICATION", "ALARM", "CALL_STYLE"] },
+        "clientUpdatedAtMs": { "type": "integer" },
+        "deleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "cadence", "hour", "minute", "daysMask", "category", "active", "reminderType", "clientUpdatedAtMs", "deleted", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Synchronized user settings across Android and Web clients.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "languageCode": { "type": "string", "enum": ["bn", "en", "ar"] },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "voiceGender": { "type": "string", "enum": ["FEMALE", "MALE"] },
+        "voiceEnabled": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "callRemindersEnabled": { "type": "boolean" },
+        "syncEnabled": { "type": "boolean" },
+        "clientUpdatedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "languageCode", "themeMode", "voiceGender", "voiceEnabled", "notificationsEnabled", "callRemindersEnabled", "syncEnabled", "clientUpdatedAtMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "User-isolated tasks with soft-delete tombstones and LWW conflict resolution."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/Routine" },
+      "description": "User-isolated daily and weekly routines."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "User-isolated cross-platform preferences (primary document id: settings)."
+    }
+  }
+}

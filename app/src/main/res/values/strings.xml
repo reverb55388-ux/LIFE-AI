@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">LIFE AI — ARIA</string>
+    <string name="notification_channel_general_name">Task Reminders</string>
+    <string name="notification_channel_general_desc">Standard scheduled task and routine notifications</string>
+    <string name="notification_channel_alarm_name">Alarms &amp; Call Reminders</string>
+    <string name="notification_channel_alarm_desc">Urgent alarms and full-screen ARIA call-style reminders</string>
+    <string name="notification_channel_aria_service_name">ARIA Voice Assistant</string>
+    <string name="notification_channel_aria_service_desc">Active foreground notification when ARIA quick-wake listening is enabled</string>
+    <string name="shortcut_talk_aria">Talk to ARIA</string>
+    <string name="shortcut_new_task">New Task</string>
+    <string name="shortcut_smart_plan">Smart Plan</string>
+</resources>
