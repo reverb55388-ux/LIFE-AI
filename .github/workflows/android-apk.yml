@@ -61,6 +61,49 @@ jobs:
             fi
           fi
 
+      - name: Verify & Configure Firebase (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          GS_PATH="app/google-services.json"
+          if [ ! -f "$GS_PATH" ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > "$GS_PATH"
+              echo "Restored $GS_PATH from GOOGLE_SERVICES_JSON secret."
+            elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > "$GS_PATH"
+              echo "Restored $GS_PATH from GOOGLE_SERVICES_JSON_BASE64 secret."
+            else
+              echo "ERROR: $GS_PATH is missing from the repository and neither GOOGLE_SERVICES_JSON nor GOOGLE_SERVICES_JSON_BASE64 secret is configured."
+              exit 1
+            fi
+          fi
+          python3 - <<'PY'
+          import json, sys
+          expected_pkg = "com.aistudio.lifeai.kxrqvn"
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          project_id = data.get("project_info", {}).get("project_id", "").strip()
+          if not project_id:
+              sys.exit("ERROR: project_info.project_id is missing in app/google-services.json")
+          matched = None
+          for c in data.get("client", []):
+              pkg = c.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              if pkg == expected_pkg:
+                  matched = c
+                  break
+          if not matched:
+              sys.exit(f"ERROR: No client entry matching package_name '{expected_pkg}' found in app/google-services.json")
+          web_clients = [
+              oc for oc in matched.get("oauth_client", [])
+              if oc.get("client_type") == 3 and str(oc.get("client_id", "")).strip()
+          ]
+          if not web_clients:
+              sys.exit("ERROR: No OAuth client with client_type == 3 found in app/google-services.json (required to generate default_web_client_id).")
+          print(f"Firebase config verified: project_id={project_id}, package_name={expected_pkg}, web_oauth_clients={len(web_clients)}")
+          PY
+
       - name: Clean Gradle Build
         run: ./gradlew clean --no-daemon
 
@@ -95,6 +138,17 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
           if-no-files-found: error
+
+      - name: Upload Test & Lint Reports on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LIFE-AI-ARIA-DIAGNOSTIC-REPORTS
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Build Signed Release APK & AAB (if keystore secrets are set)
         id: release_build
