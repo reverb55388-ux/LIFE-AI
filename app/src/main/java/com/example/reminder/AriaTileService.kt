@@ -12,11 +12,12 @@ class AriaTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        val listening = WakeWordController.state.value.state == WakeWordState.LISTENING
         qsTile?.apply {
-            state = Tile.STATE_ACTIVE
+            state = if (listening) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             label = "ARIA"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = "Talk to ARIA"
+                subtitle = if (listening) "Listening" else "Tap to talk"
             }
             updateTile()
         }

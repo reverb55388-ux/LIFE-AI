@@ -30,6 +30,15 @@ class BootReceiver : BroadcastReceiver() {
                 dao.getAllRoutinesIncludingDeleted()
                     .filter { !it.deleted && it.active }
                     .forEach { AlarmScheduler.scheduleRoutine(context, it) }
+
+                // Android 14+ forbids silent microphone foreground service starts from BOOT_COMPLETED.
+                // Post a helpful tap-to-resume notification if the user previously opted into background listening.
+                if (action == Intent.ACTION_BOOT_COMPLETED &&
+                    WakeWordPreferences.isBackgroundListeningEnabled(context)
+                ) {
+                    WakeWordController.markStopped(clearError = true)
+                    AriaVoiceService.postRebootResumeNotice(context)
+                }
             } finally {
                 pendingResult.finish()
             }

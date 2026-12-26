@@ -108,7 +108,8 @@ fun AiAssistantSheet(
     onDismissHealthProposal: () -> Unit,
     onUpdateMessageDraft: (MessageDraft) -> Unit,
     onLaunchMessageDraft: () -> Unit,
-    onDismissMessageDraft: () -> Unit
+    onDismissMessageDraft: () -> Unit,
+    onOpenVoiceScreen: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -199,13 +200,25 @@ fun AiAssistantSheet(
                         )
                     }
                 }
-                if (activeMode == 0 && messages.isNotEmpty()) {
-                    IconButton(onClick = onClearChat) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenVoiceScreen,
+                        modifier = Modifier.testTag("ai_open_voice_screen_button")
+                    ) {
                         Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = copy.clearChat,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            Icons.Rounded.Mic,
+                            contentDescription = copy.voiceAssistant,
+                            tint = MaterialTheme.colorScheme.secondary
                         )
+                    }
+                    if (activeMode == 0 && messages.isNotEmpty()) {
+                        IconButton(onClick = onClearChat) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = copy.clearChat,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

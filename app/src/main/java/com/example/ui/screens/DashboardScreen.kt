@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -95,7 +96,8 @@ fun DashboardScreen(
     onViewAllTasks: () -> Unit,
     onOpenHabits: () -> Unit,
     onOpenFocusMode: () -> Unit,
-    onPreviewCallReminder: () -> Unit
+    onPreviewCallReminder: () -> Unit,
+    onOpenVoiceAssistant: () -> Unit = onOpenAiChat
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -378,9 +380,18 @@ fun DashboardScreen(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     QuickActionPill(
+                        icon = Icons.Rounded.Mic,
+                        label = "ARIA Voice",
+                        accent = LifeCyanAccent,
+                        tag = "quick_voice_assistant",
+                        onClick = onOpenVoiceAssistant
+                    )
+                }
+                item {
+                    QuickActionPill(
                         icon = Icons.Rounded.AutoAwesome,
                         label = copy.aiAssistant,
-                        accent = LifeCyanAccent,
+                        accent = LifeBluePrimary,
                         tag = "quick_ai_chat",
                         onClick = onOpenAiChat
                     )

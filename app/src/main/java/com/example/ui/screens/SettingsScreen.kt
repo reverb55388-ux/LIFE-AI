@@ -50,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.AppLanguage
 import com.example.data.ContactsHelper
 import com.example.data.LocalizedCopy
@@ -71,6 +75,7 @@ import com.example.data.VoiceGender
 import com.example.data.launchInteractiveGoogleSignIn
 import com.example.data.signOutGoogle
 import com.example.reminder.AlarmScheduler
+import com.example.reminder.WakeWordUiState
 import com.example.ui.SyncBannerState
 import com.example.ui.theme.LifeAmber
 import com.example.ui.theme.LifeEmerald
@@ -96,7 +101,13 @@ fun SettingsScreen(
     onImportBackup: () -> Unit,
     onRequestNotificationPerm: () -> Unit,
     onPreviewCallReminder: () -> Unit,
-    onAuthMessage: (String) -> Unit
+    onAuthMessage: (String) -> Unit,
+    wakeState: WakeWordUiState = WakeWordUiState(),
+    onWakeWordToggle: (Boolean) -> Unit = {},
+    onWakeWordSensitivityChange: (Float) -> Unit = {},
+    onStartWakeService: () -> Unit = { onAlwaysListeningChange(true) },
+    onStopWakeService: () -> Unit = { onAlwaysListeningChange(false) },
+    onRefreshWakeStatus: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,12 +127,30 @@ fun SettingsScreen(
         mutableStateOf(ContactsHelper.hasContactsPermission(context))
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasMicPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                onRefreshWakeStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val micPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasMicPerm = granted
-        if (granted && !prefs.alwaysListeningEnabled) {
+        onRefreshWakeStatus()
+        if (granted) {
             onAuthMessage("Microphone permission granted.")
+        } else {
+            onAuthMessage("Microphone permission denied.")
         }
     }
 
@@ -371,37 +400,28 @@ fun SettingsScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(copy.alwaysListeningTitle, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                copy.alwaysListeningDesc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = prefs.alwaysListeningEnabled,
-                            onCheckedChange = { enable ->
-                                if (enable && !hasMicPerm) {
-                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                } else {
-                                    onAlwaysListeningChange(enable)
-                                }
-                            },
-                            modifier = Modifier.testTag("always_listening_switch")
-                        )
-                    }
-
                     OutlinedButton(onClick = onTestVoice, modifier = Modifier.fillMaxWidth()) {
                         Text(copy.testVoice)
                     }
                 }
             }
+        }
+
+        // 4B. Phase 07 Wake Word ("আরিয়া!") & Background Listening Control Card
+        item {
+            WakeWordControlCard(
+                languageCode = prefs.languageCode,
+                wakeState = wakeState,
+                hasMicPermission = hasMicPerm,
+                onRequestMicPermission = {
+                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                onWakeWordToggle = onWakeWordToggle,
+                onBackgroundListeningToggle = onAlwaysListeningChange,
+                onSensitivityChange = onWakeWordSensitivityChange,
+                onStartService = onStartWakeService,
+                onStopService = onStopWakeService
+            )
         }
 
         // 5. User-Controlled Backup & Restore

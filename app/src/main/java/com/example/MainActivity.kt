@@ -87,6 +87,7 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasksScreen
+import com.example.ui.screens.VoiceAssistantScreen
 import com.example.ui.theme.LifeAiTheme
 import com.example.ui.theme.LifeBluePrimary
 import com.example.ui.theme.LifeCyanAccent
@@ -96,6 +97,8 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val launchActionState = mutableStateOf<String?>(null)
+    private val wakeTriggeredState = mutableStateOf(false)
+    private val wakeReplySpokenState = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,12 +107,20 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         AlarmScheduler.ensureChannels(this)
         launchActionState.value = intent?.action
+        wakeTriggeredState.value = intent?.getBooleanExtra(AriaVoiceService.EXTRA_WAKE_WORD_TRIGGERED, false) == true
+        wakeReplySpokenState.value = intent?.getBooleanExtra(AriaVoiceService.EXTRA_WAKE_REPLY_SPOKEN, false) == true
 
         enableEdgeToEdge()
         setContent {
             LifeAiRootApp(
                 launchAction = launchActionState.value,
-                onConsumeLaunchAction = { launchActionState.value = null }
+                wakeTriggered = wakeTriggeredState.value,
+                wakeReplySpoken = wakeReplySpokenState.value,
+                onConsumeLaunchAction = {
+                    launchActionState.value = null
+                    wakeTriggeredState.value = false
+                    wakeReplySpokenState.value = false
+                }
             )
         }
     }
@@ -118,6 +129,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         launchActionState.value = intent.action
+        wakeTriggeredState.value = intent.getBooleanExtra(AriaVoiceService.EXTRA_WAKE_WORD_TRIGGERED, false)
+        wakeReplySpokenState.value = intent.getBooleanExtra(AriaVoiceService.EXTRA_WAKE_REPLY_SPOKEN, false)
     }
 }
 
@@ -126,6 +139,8 @@ private data class NavTab(val index: Int, val label: String, val icon: ImageVect
 @Composable
 fun LifeAiRootApp(
     launchAction: String? = null,
+    wakeTriggered: Boolean = false,
+    wakeReplySpoken: Boolean = false,
     onConsumeLaunchAction: () -> Unit = {},
     viewModel: LifeAiViewModel = viewModel()
 ) {
@@ -146,6 +161,8 @@ fun LifeAiRootApp(
     val smartPlanState by viewModel.smartPlanState.collectAsStateWithLifecycle()
     val syncState by viewModel.syncState.collectAsStateWithLifecycle()
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
+    val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
+    val wakeState by viewModel.wakeState.collectAsStateWithLifecycle()
     val statusToast by viewModel.statusToast.collectAsStateWithLifecycle()
     val pendingHealthProposal by viewModel.pendingHealthProposal.collectAsStateWithLifecycle()
     val pendingMessageDraft by viewModel.pendingMessageDraft.collectAsStateWithLifecycle()
@@ -162,6 +179,7 @@ fun LifeAiRootApp(
     var selectedTab by remember { mutableIntStateOf(0) }
     var tasksInitialSection by remember { mutableIntStateOf(0) }
     var showAiSheet by remember { mutableStateOf(false) }
+    var showVoiceScreen by remember { mutableStateOf(false) }
     var aiSheetMode by remember { mutableIntStateOf(0) }
     var showTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -174,12 +192,15 @@ fun LifeAiRootApp(
         showSplash = false
     }
 
-    LaunchedEffect(launchAction) {
+    LaunchedEffect(launchAction, wakeTriggered) {
         when (launchAction) {
             AriaVoiceService.ACTION_OPEN_ARIA, Intent.ACTION_ASSIST -> {
-                aiSheetMode = 0
-                showAiSheet = true
+                showAiSheet = false
+                showVoiceScreen = true
                 showSplash = false
+                if (wakeTriggered) {
+                    viewModel.handleWakeWordTrigger(alreadySpoken = wakeReplySpoken)
+                }
                 onConsumeLaunchAction()
             }
             "com.aistudio.lifeai.ACTION_NEW_TASK" -> {
@@ -265,10 +286,14 @@ fun LifeAiRootApp(
         context.startActivity(intent)
     }
 
-    BackHandler(enabled = showTaskDialog || showRoutineDialog || showAiSheet || selectedTab != 0) {
+    BackHandler(enabled = showTaskDialog || showRoutineDialog || showVoiceScreen || showAiSheet || selectedTab != 0) {
         when {
             showTaskDialog -> showTaskDialog = false
             showRoutineDialog -> showRoutineDialog = false
+            showVoiceScreen -> {
+                viewModel.cancelVoiceSession()
+                showVoiceScreen = false
+            }
             showAiSheet -> showAiSheet = false
             selectedTab != 0 -> selectedTab = 0
         }
@@ -376,7 +401,10 @@ fun LifeAiRootApp(
                                     tasksInitialSection = 3
                                     selectedTab = 2
                                 },
-                                onPreviewCallReminder = openCallPreview
+                                onPreviewCallReminder = openCallPreview,
+                                onOpenVoiceAssistant = {
+                                    showVoiceScreen = true
+                                }
                             )
 
                             1 -> CalendarScreen(
@@ -481,7 +509,13 @@ fun LifeAiRootApp(
                                     }
                                 },
                                 onPreviewCallReminder = openCallPreview,
-                                onAuthMessage = { viewModel.postToast(it) }
+                                onAuthMessage = { viewModel.postToast(it) },
+                                wakeState = wakeState,
+                                onWakeWordToggle = { viewModel.setWakeWordEnabled(it) },
+                                onWakeWordSensitivityChange = { viewModel.setWakeWordSensitivity(it) },
+                                onStartWakeService = { viewModel.startWakeWordService() },
+                                onStopWakeService = { viewModel.stopWakeWordService() },
+                                onRefreshWakeStatus = { viewModel.refreshWakeWordStatus() }
                             )
                         }
                     }
@@ -510,7 +544,44 @@ fun LifeAiRootApp(
                     onDismissHealthProposal = { viewModel.dismissHealthAdjustment() },
                     onUpdateMessageDraft = { viewModel.updateMessageDraft(it) },
                     onLaunchMessageDraft = { viewModel.launchMessageDraft() },
-                    onDismissMessageDraft = { viewModel.dismissMessageDraft() }
+                    onDismissMessageDraft = { viewModel.dismissMessageDraft() },
+                    onOpenVoiceScreen = {
+                        showAiSheet = false
+                        showVoiceScreen = true
+                    }
+                )
+            }
+
+            if (showVoiceScreen) {
+                VoiceAssistantScreen(
+                    copy = copy,
+                    prefs = prefs,
+                    voiceState = voiceState,
+                    onBack = { showVoiceScreen = false },
+                    onOpenChat = {
+                        showVoiceScreen = false
+                        aiSheetMode = 0
+                        showAiSheet = true
+                    },
+                    onRefreshCapabilities = { viewModel.refreshVoiceCapabilities() },
+                    onStartConversation = { viewModel.startVoiceConversation() },
+                    onStopListeningAndSubmit = { viewModel.stopListeningAndSubmit() },
+                    onCancelSession = { viewModel.cancelVoiceSession() },
+                    onStopPlayback = { viewModel.stopVoicePlayback() },
+                    onRetryTurn = { viewModel.retryLastVoiceTurn() },
+                    onSendTextFallback = { viewModel.sendAiMessage(it, fromVoice = true) },
+                    onReplayText = { viewModel.speakPreview(it) },
+                    onLanguageChange = { viewModel.updateLanguage(it) },
+                    onVoiceEnabledChange = { viewModel.updateVoiceEnabled(it) },
+                    onVoiceGenderChange = { viewModel.updateVoiceGender(it) },
+                    onSelectInstalledVoice = { viewModel.selectInstalledVoice(it) },
+                    onVoiceSpeedChange = { viewModel.updateVoiceSpeed(it) },
+                    onVoicePitchChange = { viewModel.updateVoicePitch(it) },
+                    onContinuousTurnChange = { viewModel.setVoiceContinuousTurn(it) },
+                    onTestVoice = { viewModel.speakPreview() },
+                    wakeState = wakeState,
+                    onStopWakeService = { viewModel.stopWakeWordService() },
+                    onVoiceScreenForegroundChanged = { viewModel.setVoiceScreenForeground(it) }
                 )
             }
 
