@@ -82,8 +82,10 @@ import com.example.ui.LifeAiViewModel
 import com.example.ui.components.AiAssistantSheet
 import com.example.ui.components.RoutineEditorDialog
 import com.example.ui.components.TaskEditorDialog
+import com.example.ui.screens.AiCallingScreen
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.MemoryDashboardScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasksScreen
@@ -163,9 +165,19 @@ fun LifeAiRootApp(
     val isListening by viewModel.isListening.collectAsStateWithLifecycle()
     val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
     val wakeState by viewModel.wakeState.collectAsStateWithLifecycle()
+    val callState by viewModel.callState.collectAsStateWithLifecycle()
+    val openCallingEvent by viewModel.openCallingScreenEvent.collectAsStateWithLifecycle()
     val statusToast by viewModel.statusToast.collectAsStateWithLifecycle()
     val pendingHealthProposal by viewModel.pendingHealthProposal.collectAsStateWithLifecycle()
     val pendingMessageDraft by viewModel.pendingMessageDraft.collectAsStateWithLifecycle()
+    val memories by viewModel.memories.collectAsStateWithLifecycle()
+    val memoryCategories by viewModel.memoryCategories.collectAsStateWithLifecycle()
+    val memoryBackupStatus by viewModel.memoryBackupStatus.collectAsStateWithLifecycle()
+    val pendingMemorySuggestion by viewModel.pendingMemorySuggestion.collectAsStateWithLifecycle()
+    val pendingMemoryDeletion by viewModel.pendingMemoryDeletion.collectAsStateWithLifecycle()
+    val pendingMemoryUpdate by viewModel.pendingMemoryUpdate.collectAsStateWithLifecycle()
+    val memoryImportPreview by viewModel.memoryImportPreview.collectAsStateWithLifecycle()
+    val openMemoryEvent by viewModel.openMemoryScreenEvent.collectAsStateWithLifecycle()
 
     val focusTotalSeconds by viewModel.focusTotalSeconds.collectAsStateWithLifecycle()
     val focusRemainingSeconds by viewModel.focusRemainingSeconds.collectAsStateWithLifecycle()
@@ -180,6 +192,9 @@ fun LifeAiRootApp(
     var tasksInitialSection by remember { mutableIntStateOf(0) }
     var showAiSheet by remember { mutableStateOf(false) }
     var showVoiceScreen by remember { mutableStateOf(false) }
+    var showCallingScreen by remember { mutableStateOf(false) }
+    var showMemoryScreen by remember { mutableStateOf(false) }
+    var memoryInitialCategory by remember { mutableStateOf<String?>(null) }
     var aiSheetMode by remember { mutableIntStateOf(0) }
     var showTaskDialog by remember { mutableStateOf(false) }
     var editingTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -190,6 +205,25 @@ fun LifeAiRootApp(
     LaunchedEffect(Unit) {
         delay(850L)
         showSplash = false
+    }
+
+    LaunchedEffect(openCallingEvent) {
+        if (openCallingEvent) {
+            showAiSheet = false
+            showVoiceScreen = false
+            showCallingScreen = true
+            viewModel.consumeOpenCallingScreenEvent()
+        }
+    }
+
+    LaunchedEffect(openMemoryEvent) {
+        if (openMemoryEvent.first) {
+            showAiSheet = false
+            showVoiceScreen = false
+            memoryInitialCategory = openMemoryEvent.second
+            showMemoryScreen = true
+            viewModel.consumeOpenMemoryScreenEvent()
+        }
     }
 
     LaunchedEffect(launchAction, wakeTriggered) {
@@ -260,6 +294,41 @@ fun LifeAiRootApp(
         }
     }
 
+    val exportMemoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val json = viewModel.exportMemoriesJson()
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                    }
+                    viewModel.postToast("Personal memories exported successfully.")
+                } catch (e: Exception) {
+                    viewModel.postToast("Memory export failed: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
+    val importMemoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val content = context.contentResolver.openInputStream(uri)?.use {
+                        it.bufferedReader(Charsets.UTF_8).readText()
+                    }.orEmpty()
+                    viewModel.previewMemoryImport(content)
+                } catch (e: Exception) {
+                    viewModel.postToast("Memory import failed: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
     LaunchedEffect(statusToast) {
         val msg = statusToast ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
@@ -286,10 +355,12 @@ fun LifeAiRootApp(
         context.startActivity(intent)
     }
 
-    BackHandler(enabled = showTaskDialog || showRoutineDialog || showVoiceScreen || showAiSheet || selectedTab != 0) {
+    BackHandler(enabled = showTaskDialog || showRoutineDialog || showMemoryScreen || showCallingScreen || showVoiceScreen || showAiSheet || selectedTab != 0) {
         when {
             showTaskDialog -> showTaskDialog = false
             showRoutineDialog -> showRoutineDialog = false
+            showMemoryScreen -> showMemoryScreen = false
+            showCallingScreen -> showCallingScreen = false
             showVoiceScreen -> {
                 viewModel.cancelVoiceSession()
                 showVoiceScreen = false
@@ -404,6 +475,14 @@ fun LifeAiRootApp(
                                 onPreviewCallReminder = openCallPreview,
                                 onOpenVoiceAssistant = {
                                     showVoiceScreen = true
+                                },
+                                onOpenAiCalling = {
+                                    viewModel.refreshCallPermissionsAndSims()
+                                    showCallingScreen = true
+                                },
+                                onOpenMemory = {
+                                    memoryInitialCategory = null
+                                    showMemoryScreen = true
                                 }
                             )
 
@@ -515,7 +594,12 @@ fun LifeAiRootApp(
                                 onWakeWordSensitivityChange = { viewModel.setWakeWordSensitivity(it) },
                                 onStartWakeService = { viewModel.startWakeWordService() },
                                 onStopWakeService = { viewModel.stopWakeWordService() },
-                                onRefreshWakeStatus = { viewModel.refreshWakeWordStatus() }
+                                onRefreshWakeStatus = { viewModel.refreshWakeWordStatus() },
+                                onOpenMemoryDashboard = {
+                                    memoryInitialCategory = null
+                                    showMemoryScreen = true
+                                },
+                                onMemoryEnabledChange = { viewModel.setMemoryEnabled(it) }
                             )
                         }
                     }
@@ -548,6 +632,22 @@ fun LifeAiRootApp(
                     onOpenVoiceScreen = {
                         showAiSheet = false
                         showVoiceScreen = true
+                    },
+                    memorySuggestion = pendingMemorySuggestion,
+                    memoryDeletion = pendingMemoryDeletion,
+                    memoryUpdate = pendingMemoryUpdate,
+                    onApproveMemorySuggestion = { replaceDup, sensitiveConsent ->
+                        viewModel.approvePendingMemorySuggestion(replaceDup, sensitiveConsent)
+                    },
+                    onDismissMemorySuggestion = { viewModel.dismissPendingMemorySuggestion() },
+                    onConfirmMemoryDeletion = { viewModel.confirmPendingMemoryDeletion() },
+                    onDismissMemoryDeletion = { viewModel.dismissPendingMemoryDeletion() },
+                    onConfirmMemoryUpdate = { viewModel.confirmPendingMemoryUpdate() },
+                    onDismissMemoryUpdate = { viewModel.dismissPendingMemoryUpdate() },
+                    onOpenMemoryDashboard = {
+                        showAiSheet = false
+                        memoryInitialCategory = null
+                        showMemoryScreen = true
                     }
                 )
             }
@@ -582,6 +682,56 @@ fun LifeAiRootApp(
                     wakeState = wakeState,
                     onStopWakeService = { viewModel.stopWakeWordService() },
                     onVoiceScreenForegroundChanged = { viewModel.setVoiceScreenForeground(it) }
+                )
+            }
+
+            if (showCallingScreen) {
+                AiCallingScreen(
+                    languageCode = prefs.languageCode,
+                    callState = callState,
+                    onBack = { showCallingScreen = false },
+                    onRefreshPermissions = { viewModel.refreshCallPermissionsAndSims() },
+                    onSearch = { viewModel.searchCallContacts(it) },
+                    onStartVoiceCallCommand = {
+                        showCallingScreen = false
+                        showVoiceScreen = true
+                        viewModel.startVoiceConversation()
+                    },
+                    onSelectCandidate = { viewModel.selectCallCandidate(it) },
+                    onSelectSim = { viewModel.selectCallSim(it) },
+                    onConfirmCall = { viewModel.confirmAndPlaceCall() },
+                    onCancelCall = { viewModel.cancelCallFlow() },
+                    onEmergencyConfirmed = { viewModel.triggerEmergencyDialer() },
+                    onRedialHistory = { viewModel.redialFromHistory(it) },
+                    onClearHistory = { viewModel.clearCallHistory() }
+                )
+            }
+
+            if (showMemoryScreen) {
+                MemoryDashboardScreen(
+                    languageCode = prefs.languageCode,
+                    memoryEnabled = prefs.memoryEnabled,
+                    memories = memories,
+                    categories = memoryCategories,
+                    backupStatus = memoryBackupStatus,
+                    importPreview = memoryImportPreview,
+                    initialCategoryFilter = memoryInitialCategory,
+                    onBack = { showMemoryScreen = false },
+                    onToggleMemoryEnabled = { viewModel.setMemoryEnabled(it) },
+                    onSaveMemory = { id, title, content, catId, imp, consent ->
+                        viewModel.saveMemoryDirect(id, title, content, catId, imp, consent)
+                    },
+                    onDeleteMemory = { viewModel.deleteMemory(it) },
+                    onDeleteMemoriesBulk = { viewModel.deleteMemoriesBulk(it) },
+                    onCreateCategory = { viewModel.createCustomMemoryCategory(it) },
+                    onExportMemories = {
+                        exportMemoryLauncher.launch("life_ai_memories.json")
+                    },
+                    onImportMemories = {
+                        importMemoryLauncher.launch(arrayOf("application/json", "*/*"))
+                    },
+                    onConfirmImport = { replaceDup -> viewModel.confirmMemoryImport(replaceDup) },
+                    onDismissImportPreview = { viewModel.dismissMemoryImportPreview() }
                 )
             }
 

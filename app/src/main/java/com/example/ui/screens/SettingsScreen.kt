@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Sync
@@ -107,7 +108,9 @@ fun SettingsScreen(
     onWakeWordSensitivityChange: (Float) -> Unit = {},
     onStartWakeService: () -> Unit = { onAlwaysListeningChange(true) },
     onStopWakeService: () -> Unit = { onAlwaysListeningChange(false) },
-    onRefreshWakeStatus: () -> Unit = {}
+    onRefreshWakeStatus: () -> Unit = {},
+    onOpenMemoryDashboard: () -> Unit = {},
+    onMemoryEnabledChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -422,6 +425,51 @@ fun SettingsScreen(
                 onStartService = onStartWakeService,
                 onStopService = onStopWakeService
             )
+        }
+
+        // 4C. Phase 09 Personal Memory Quick Control Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.Psychology, null, tint = MaterialTheme.colorScheme.secondary)
+                            Text("Personal Memory", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Switch(
+                            checked = prefs.memoryEnabled,
+                            onCheckedChange = onMemoryEnabledChange,
+                            modifier = Modifier.testTag("settings_memory_switch")
+                        )
+                    }
+                    Text(
+                        text = if (prefs.memoryEnabled) {
+                            "Enabled: ARIA uses only relevant user-approved facts in chat & voice."
+                        } else {
+                            "Disabled: Personal memories are excluded from AI context."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = onOpenMemoryDashboard,
+                        modifier = Modifier.fillMaxWidth().testTag("settings_open_memory_button")
+                    ) {
+                        Text("Open Memory Dashboard")
+                    }
+                }
+            }
         }
 
         // 5. User-Controlled Backup & Restore

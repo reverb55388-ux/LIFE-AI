@@ -210,7 +210,10 @@ class ExampleRobolectricTest {
             context,
             com.example.data.LifeAiDatabase::class.java,
             dbName
-        ).addMigrations(com.example.data.LifeAiDatabase.MIGRATION_1_2)
+        ).addMigrations(
+            com.example.data.LifeAiDatabase.MIGRATION_1_2,
+            com.example.data.LifeAiDatabase.MIGRATION_2_3
+        )
             .allowMainThreadQueries()
             .build()
 

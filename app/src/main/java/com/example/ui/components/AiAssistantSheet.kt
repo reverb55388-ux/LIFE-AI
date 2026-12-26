@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -78,10 +80,14 @@ import com.example.data.LocalizedCopy
 import com.example.data.MessageDraft
 import com.example.data.MessagingApp
 import com.example.data.SmartScheduleSuggestion
+import com.example.memory.PendingMemoryDeletion
+import com.example.memory.PendingMemorySuggestion
+import com.example.memory.PendingMemoryUpdate
 import com.example.ui.AiChatState
 import com.example.ui.SmartPlanState
 import com.example.ui.theme.LifeAmber
 import com.example.ui.theme.LifeBluePrimary
+import com.example.ui.theme.LifeCoral
 import com.example.ui.theme.LifeCyanAccent
 import com.example.ui.theme.LifeEmerald
 
@@ -109,7 +115,17 @@ fun AiAssistantSheet(
     onUpdateMessageDraft: (MessageDraft) -> Unit,
     onLaunchMessageDraft: () -> Unit,
     onDismissMessageDraft: () -> Unit,
-    onOpenVoiceScreen: () -> Unit = {}
+    onOpenVoiceScreen: () -> Unit = {},
+    memorySuggestion: PendingMemorySuggestion? = null,
+    memoryDeletion: PendingMemoryDeletion? = null,
+    memoryUpdate: PendingMemoryUpdate? = null,
+    onApproveMemorySuggestion: (replaceDuplicate: Boolean, sensitiveConsent: Boolean) -> Unit = { _, _ -> },
+    onDismissMemorySuggestion: () -> Unit = {},
+    onConfirmMemoryDeletion: () -> Unit = {},
+    onDismissMemoryDeletion: () -> Unit = {},
+    onConfirmMemoryUpdate: () -> Unit = {},
+    onDismissMemoryUpdate: () -> Unit = {},
+    onOpenMemoryDashboard: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -202,6 +218,16 @@ fun AiAssistantSheet(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
+                        onClick = onOpenMemoryDashboard,
+                        modifier = Modifier.testTag("ai_open_memory_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Psychology,
+                            contentDescription = "Personal Memory",
+                            tint = LifeCyanAccent
+                        )
+                    }
+                    IconButton(
                         onClick = onOpenVoiceScreen,
                         modifier = Modifier.testTag("ai_open_voice_screen_button")
                     ) {
@@ -269,6 +295,123 @@ fun AiAssistantSheet(
                 }
 
                 Spacer(Modifier.height(8.dp))
+
+                // Pending Personal Memory Approval Card (Explicit User Consent Before Save)
+                if (memorySuggestion != null) {
+                    var sensitiveChecked by remember(memorySuggestion) { mutableStateOf(false) }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = LifeCyanAccent.copy(alpha = 0.14f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag("memory_approval_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Rounded.Psychology, null, tint = LifeCyanAccent)
+                                Text(
+                                    text = "Approve Personal Memory",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(memorySuggestion.promptMessage, style = MaterialTheme.typography.bodySmall)
+                            if (memorySuggestion.duplicateOfId != null) {
+                                Text(
+                                    text = "Duplicate match: \"${memorySuggestion.duplicateTitle}\"",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = LifeAmber
+                                )
+                            }
+                            if (memorySuggestion.requiresSensitiveConsent) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = sensitiveChecked,
+                                        onCheckedChange = { sensitiveChecked = it }
+                                    )
+                                    Text(
+                                        text = "Authorize sensitive category (${memorySuggestion.sensitiveTags.joinToString(", ")})",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        onApproveMemorySuggestion(
+                                            memorySuggestion.duplicateOfId != null,
+                                            sensitiveChecked
+                                        )
+                                    },
+                                    enabled = !memorySuggestion.requiresSensitiveConsent || sensitiveChecked,
+                                    colors = ButtonDefaults.buttonColors(containerColor = LifeEmerald),
+                                    modifier = Modifier.weight(1f).testTag("memory_approve_button")
+                                ) {
+                                    Text(if (memorySuggestion.duplicateOfId != null) "Replace" else "Save Memory", color = Color.White)
+                                }
+                                OutlinedButton(onClick = onDismissMemorySuggestion) {
+                                    Text(copy.cancel)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (memoryDeletion != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = LifeCoral.copy(alpha = 0.14f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Confirm Memory Removal", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = LifeCoral)
+                            Text(memoryDeletion.promptMessage, style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onConfirmMemoryDeletion,
+                                    colors = ButtonDefaults.buttonColors(containerColor = LifeCoral),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Delete", color = Color.White)
+                                }
+                                OutlinedButton(onClick = onDismissMemoryDeletion) { Text(copy.cancel) }
+                            }
+                        }
+                    }
+                }
+
+                if (memoryUpdate != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = LifeBluePrimary.copy(alpha = 0.14f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Confirm Memory Update", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(memoryUpdate.promptMessage, style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onConfirmMemoryUpdate,
+                                    colors = ButtonDefaults.buttonColors(containerColor = LifeEmerald),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Update", color = Color.White)
+                                }
+                                OutlinedButton(onClick = onDismissMemoryUpdate) { Text(copy.cancel) }
+                            }
+                        }
+                    }
+                }
 
                 // Pending Health Adaptation Confirmation Card
                 if (healthProposal != null) {

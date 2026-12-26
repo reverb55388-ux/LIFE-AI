@@ -436,6 +436,9 @@ class LifeAiRepository(
                         notificationsEnabled = remotePref.notificationsEnabled,
                         callRemindersEnabled = remotePref.callRemindersEnabled,
                         syncEnabled = true,
+                        memoryEnabled = localPref?.memoryEnabled ?: true,
+                        lastMemoryBackupAtMs = localPref?.lastMemoryBackupAtMs ?: 0L,
+                        lastMemoryBackupCount = localPref?.lastMemoryBackupCount ?: 0,
                         clientUpdatedAtMs = remotePref.clientUpdatedAtMs,
                         lastSyncedAtMs = System.currentTimeMillis()
                     )

@@ -1,5 +1,8 @@
 package com.example.ai
 
+import com.example.calling.CallCommandUtils
+import com.example.memory.MemoryCommand
+import com.example.memory.MemoryCommandParser
 import com.example.data.AppLanguage
 import com.example.data.MessagingApp
 import com.example.data.TaskCategory
@@ -36,6 +39,8 @@ sealed interface AriaLocalAction {
         val messageBody: String
     ) : AriaLocalAction
 
+    data class InitiateCallQuery(val rawQuery: String) : AriaLocalAction
+    data class MemoryAction(val command: MemoryCommand) : AriaLocalAction
     data class CreateQuickTask(val title: String, val category: TaskCategory) : AriaLocalAction
     data class CreateQuickNote(val title: String, val body: String) : AriaLocalAction
     data object FallbackToAi : AriaLocalAction
@@ -92,6 +97,17 @@ object AriaCommandBrain {
 
         // 1. Messaging prep intent (WhatsApp / Messenger / IMO)
         parseMessagingCommand(clean, lower)?.let { return it }
+
+        // 1B. Local AI-assisted calling command (bn/en/ar) — never sends contact names to cloud LLM
+        CallCommandUtils.extractCallTarget(clean)?.let { target ->
+            return AriaLocalAction.InitiateCallQuery(target)
+        }
+
+        // 1C. Local Personal Memory commands (bn/en/ar) — user approval & privacy checks enforced
+        val memoryCmd = MemoryCommandParser.parse(clean)
+        if (memoryCmd !is MemoryCommand.None) {
+            return AriaLocalAction.MemoryAction(memoryCmd)
+        }
 
         // 2. Health / Fatigue / Sleep-loss schedule adaptation
         if (HEALTH_KEYWORDS.any { it in lower }) {

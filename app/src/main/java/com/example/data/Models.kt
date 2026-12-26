@@ -169,6 +169,9 @@ data class PreferencesEntity(
     val notificationsEnabled: Boolean = true,
     val callRemindersEnabled: Boolean = true,
     val syncEnabled: Boolean = false,
+    val memoryEnabled: Boolean = true,
+    val lastMemoryBackupAtMs: Long = 0L,
+    val lastMemoryBackupCount: Int = 0,
     val clientUpdatedAtMs: Long = System.currentTimeMillis(),
     val lastSyncedAtMs: Long = 0L
 )

@@ -141,6 +141,7 @@ class LifeAiAssistant {
         history: List<Pair<String, String>>,
         languageCode: String,
         taskContextSummary: String,
+        memoryContext: String = "",
         onChunk: (String) -> Unit
     ): String {
         val primary = buildChatModel("gemini-4-hydrogen", ThinkingLevel.LOW, languageCode)
@@ -148,7 +149,16 @@ class LifeAiAssistant {
         val chatHistory = history.takeLast(8).map { (role, text) ->
             content(if (role == "model") "model" else "user") { text(text) }
         }
-        val contextualPrompt = "Current schedule context: $taskContextSummary\n\nUser request: $prompt"
+        val contextualPrompt = buildString {
+            append("Current schedule context: ")
+            append(taskContextSummary)
+            if (memoryContext.isNotBlank()) {
+                append("\n\n")
+                append(memoryContext)
+            }
+            append("\n\nUser request: ")
+            append(prompt)
+        }
 
         return runWithFallback(primary, fallback) { model ->
             val chat = model.startChat(history = chatHistory)

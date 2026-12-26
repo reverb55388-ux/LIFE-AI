@@ -6,6 +6,9 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.memory.MemoryCategoryEntity
+import com.example.memory.MemoryDao
+import com.example.memory.MemoryEntity
 
 @Database(
     entities = [
@@ -16,13 +19,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         EventEntity::class,
         PreferencesEntity::class,
         SyncQueueEntity::class,
-        ChatMessageEntity::class
+        ChatMessageEntity::class,
+        MemoryEntity::class,
+        MemoryCategoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class LifeAiDatabase : RoomDatabase() {
     abstract fun lifeAiDao(): LifeAiDao
+    abstract fun memoryDao(): MemoryDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -93,6 +99,58 @@ abstract class LifeAiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS memories (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        importance INTEGER NOT NULL,
+                        source TEXT NOT NULL,
+                        languageCode TEXT NOT NULL,
+                        contentHash TEXT NOT NULL,
+                        isEncrypted INTEGER NOT NULL,
+                        createdAtMs INTEGER NOT NULL,
+                        updatedAtMs INTEGER NOT NULL,
+                        lastAccessedAtMs INTEGER NOT NULL,
+                        accessCount INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_memories_category ON memories(category)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_memories_contentHash ON memories(contentHash)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS memory_categories (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        isCustom INTEGER NOT NULL,
+                        createdAtMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                val existingCols = mutableSetOf<String>()
+                db.query("PRAGMA table_info(preferences)").use { cursor ->
+                    val nameIdx = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext() && nameIdx >= 0) {
+                        existingCols += cursor.getString(nameIdx)
+                    }
+                }
+                if ("memoryEnabled" !in existingCols) {
+                    db.execSQL("ALTER TABLE preferences ADD COLUMN memoryEnabled INTEGER NOT NULL DEFAULT 1")
+                }
+                if ("lastMemoryBackupAtMs" !in existingCols) {
+                    db.execSQL("ALTER TABLE preferences ADD COLUMN lastMemoryBackupAtMs INTEGER NOT NULL DEFAULT 0")
+                }
+                if ("lastMemoryBackupCount" !in existingCols) {
+                    db.execSQL("ALTER TABLE preferences ADD COLUMN lastMemoryBackupCount INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
         @Volatile
         private var INSTANCE: LifeAiDatabase? = null
 
@@ -102,7 +160,7 @@ abstract class LifeAiDatabase : RoomDatabase() {
                     context.applicationContext,
                     LifeAiDatabase::class.java,
                     "life_ai_offline.db"
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 instance
